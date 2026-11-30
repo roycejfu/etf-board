@@ -116,7 +116,7 @@
   <div class="bar"><span class="tag y" id="tdToday"></span><span class="tag" id="tdLast"></span></div>
   <div class="ct" id="tdT1"></div><div class="chart" id="cTdAmt"></div>
   <div class="ct" id="tdT2"></div><div class="chart" id="cTdIn"></div>
-  <div class="note"><b>方法说明</b>：成交额图 = 托底日 + 最近 3 个交易日（今日为实时/收盘值）；净流入图 = 托底日 + 最近 3 个交易日（今日份额尚未公布时显示「待公布」）。虚线为最新柱的数值水平线，用于直观比较当前力度与历史托底日。</div>
+  <div class="note"><b>方法说明</b>：成交额图 = 托底日 + 近 20 个交易日（连续，非托底日为灰柱）+ 最近 3 个交易日（今日为实时/收盘值）；净流入图同口径（非托底日为灰柱、净赎回为绿柱；今日份额尚未公布时显示「待公布」）。更早的非托底日不显示，横轴在近 20 日之前不连续。虚线为最新柱的数值水平线，用于直观比较当前力度与历史托底日。</div>
 </div>
 
 <!-- 第三部分 -->
@@ -356,17 +356,18 @@ function renderTuodi() {
   }
   const tuo = dates.map((x, i) => i).filter(i => in20[i] != null && in20[i] > 100 && !inExcl(dates[i]));
   const recentIdx = dates.map((x, i) => i).slice(-3);
-  const ids = [...new Set([...tuo, ...recentIdx])].sort((a, b) => a - b);
-  const rec = new Set(recentIdx);
+  const winIdx = dates.map((x, i) => i).slice(-20);  // 近 20 个交易日连续显示，避免非托底日在图上“消失”
+  const ids = [...new Set([...tuo, ...winIdx, ...recentIdx])].sort((a, b) => a - b);
+  const rec = new Set(recentIdx), tuoSet = new Set(tuo);
   const nT = tuo.length;
-  $('tdNote').innerHTML = `<b>托底日</b> = 20只ETF单日净流入 &gt; 100 亿（申赎口径），剔除 2024-09-24~10-18 狂热申购窗与 2026-01-14~01-30 及 02-02/13/26 抛售窗，共 <b>${nT}</b> 天。成交额图<span style="color:${BLUE}">蓝柱</span> / 净流入图<span style="color:${RED}">红柱</span> = 托底日，<span style="color:#c58a00">黄柱</span> = 最近 3 个交易日。`;
+  $('tdNote').innerHTML = `<b>托底日</b> = 20只ETF单日净流入 &gt; 100 亿（申赎口径），剔除 2024-09-24~10-18 狂热申购窗与 2026-01-14~01-30 及 02-02/13/26 抛售窗，共 <b>${nT}</b> 天。成交额图<span style="color:${BLUE}">蓝柱</span> / 净流入图<span style="color:${RED}">红柱</span> = 托底日，<span style="color:${GREY}">灰柱</span> = 近 20 个交易日中的非托底日（净赎回为<span style="color:${GREEN}">绿柱</span>），<span style="color:#c58a00">黄柱</span> = 最近 3 个交易日。`;
   const li = dates.indexOf(B.last_share_day);
   $('tdToday').textContent = `今日成交额（${dates[dates.length - 1]}${live && live.ok ? '，实时' : ''}）：${fmt(amtArr[amtArr.length - 1], 1)} 亿`;
   $('tdLast').textContent = `最新净流入（${B.last_share_day}，T-1）：${fmt(d.in20[li], 1)} 亿 ｜ 成交额 ${fmt(amtArr[li], 1)} 亿`;
-  $('tdT1').textContent = `日度成交额：${nT} 个托底日（蓝）+ 最近 3 个交易日（黄）`;
-  $('tdT2').textContent = `日度净流入：${nT} 个托底日（红）+ 最近 3 个交易日（黄）`;
+  $('tdT1').textContent = `日度成交额：${nT} 个托底日（蓝）+ 近 20 个交易日全部（灰=非托底日）+ 最近 3 个交易日（黄）`;
+  $('tdT2').textContent = `日度净流入：${nT} 个托底日（红）+ 近 20 个交易日全部（灰/绿=非托底日）+ 最近 3 个交易日（黄）`;
   const cats = ids.map(i => dates[i]);
-  const mk = (arr, base) => ids.map(i => ({value: arr[i], itemStyle: {color: rec.has(i) ? YEL : base}}));
+  const mk = (arr, base) => ids.map(i => ({value: arr[i], itemStyle: {color: rec.has(i) ? YEL : tuoSet.has(i) ? base : GREY}}));
   const lastAmt = amtArr[ids[ids.length - 1]];
   const lastInIdx = [...ids].reverse().find(i => d.in20[i] != null);
   const opt = (data, latest, name) => ({
@@ -380,7 +381,7 @@ function renderTuodi() {
       markLine: {symbol: 'none', silent: true, lineStyle: {type: 'dashed', color: RED}, label: {formatter: '最新值 ' + fmt(latest, 1) + '亿', color: RED, position: 'insideStartTop'}, data: [{yAxis: latest}]}}]
   });
   chart('cTdAmt').setOption(opt(mk(amtArr, BLUE), lastAmt, '20只成交额'), true);
-  const inData = ids.map(i => ({value: d.in20[i], itemStyle: {color: rec.has(i) ? YEL : RED}}));
+  const inData = ids.map(i => ({value: d.in20[i], itemStyle: {color: rec.has(i) ? YEL : tuoSet.has(i) ? RED : (d.in20[i] < 0 ? GREEN : GREY)}}));
   chart('cTdIn').setOption(opt(inData, d.in20[lastInIdx], '20只净流入'), true);
 }
 
